@@ -5,13 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Modules = ReplicatedStorage:WaitForChild("Modules")
-local InventoryModule = require(Modules:WaitForChild("InventoryModule"))
-local UpgradeModule   = require(Modules:WaitForChild("UpgradeModule"))
-
--- ── Remote setup ──────────────────────────────────────────────────────────────
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-
+-- ── Bootstrap folders (create them if they don't exist yet) ──────────────────
 local function getOrCreate(className, name, parent)
 	local obj = parent:FindFirstChild(name)
 	if not obj then
@@ -22,10 +16,19 @@ local function getOrCreate(className, name, parent)
 	return obj
 end
 
+-- Remotes folder must exist BEFORE other scripts call WaitForChild("Remotes").
+local Remotes = getOrCreate("Folder", "Remotes", ReplicatedStorage)
+
+-- Modules folder: auto-create so require() calls below don't hang forever.
+local Modules = getOrCreate("Folder", "Modules", ReplicatedStorage)
+local InventoryModule = require(Modules:WaitForChild("InventoryModule"))
+local UpgradeModule   = require(Modules:WaitForChild("UpgradeModule"))
+
 -- Remotes used by other scripts; created here so load order doesn't matter.
 getOrCreate("RemoteEvent",    "BuyItem",        Remotes)
 getOrCreate("RemoteEvent",    "SellItem",        Remotes)
 getOrCreate("RemoteEvent",    "UpgradeHideout",  Remotes)
+getOrCreate("RemoteEvent",    "Notify",          Remotes)  -- server → client toast
 getOrCreate("RemoteFunction", "GetInventory",    Remotes)
 getOrCreate("RemoteFunction", "GetPrices",       Remotes)
 getOrCreate("RemoteFunction", "GetUpgrades",     Remotes)

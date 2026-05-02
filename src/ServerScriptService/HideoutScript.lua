@@ -6,10 +6,12 @@ local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace         = game:GetService("Workspace")
 
-local Modules = ReplicatedStorage:WaitForChild("Modules")
-local UpgradeModule = require(Modules:WaitForChild("UpgradeModule"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes", 10)
+	or error("HideoutScript: Remotes folder not found in ReplicatedStorage.")
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Modules = ReplicatedStorage:WaitForChild("Modules", 10)
+	or error("HideoutScript: Modules folder not found in ReplicatedStorage.")
+local UpgradeModule = require(Modules:WaitForChild("UpgradeModule"))
 
 -- ── Helpers ───────────────────────────────────────────────────────────────────
 local function getStats(player)
@@ -19,12 +21,7 @@ local function getStats(player)
 end
 
 local function notify(player, message)
-	local hint = Instance.new("Hint")
-	hint.Text = message
-	hint.Parent = player
-	task.delay(3, function()
-		if hint and hint.Parent then hint:Destroy() end
-	end)
+	Remotes.Notify:FireClient(player, message)
 end
 
 -- ── Upgrade station setup ─────────────────────────────────────────────────────

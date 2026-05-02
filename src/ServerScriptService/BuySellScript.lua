@@ -7,11 +7,13 @@ local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace         = game:GetService("Workspace")
 
-local Modules = ReplicatedStorage:WaitForChild("Modules")
+local Remotes = ReplicatedStorage:WaitForChild("Remotes", 10)
+	or error("BuySellScript: Remotes folder not found in ReplicatedStorage.")
+
+local Modules = ReplicatedStorage:WaitForChild("Modules", 10)
+	or error("BuySellScript: Modules folder not found in ReplicatedStorage.")
 local InventoryModule = require(Modules:WaitForChild("InventoryModule"))
 local PriceModule     = require(Modules:WaitForChild("PriceModule"))
-
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 PriceModule.StartDecay()
 
@@ -23,15 +25,7 @@ local function getStats(player)
 end
 
 local function notify(player, message)
-	-- Simple: push a hint via a ScreenGui created on the client via a remote.
-	-- For v1 we use the Hint (deprecated but functional for testing).
-	-- Replace with a proper GUI remote in v2.
-	local hint = Instance.new("Hint")
-	hint.Text = message
-	hint.Parent = player
-	task.delay(3, function()
-		if hint and hint.Parent then hint:Destroy() end
-	end)
+	Remotes.Notify:FireClient(player, message)
 end
 
 -- ── Buy NPC ───────────────────────────────────────────────────────────────────
