@@ -2,25 +2,21 @@
 -- Place as ModuleScript inside ReplicatedStorage/Modules
 -- Tracks hideout upgrade levels per player and applies their effects.
 
-local UpgradeModule = {}
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameConfig = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GameConfig"))
 
--- Upgrade definitions: each entry has a cost per level and a max level.
-local UPGRADES = {
-	Storage     = { baseCost = 500,  costMultiplier = 1.8, maxLevel = 5 },
-	Security    = { baseCost = 750,  costMultiplier = 2.0, maxLevel = 5 },
-	WorkerSpeed = { baseCost = 600,  costMultiplier = 1.6, maxLevel = 5 },
-}
+local UpgradeModule = {}
 
 -- { [player] = { upgradeName = level } }
 local playerLevels = {}
 
 local function ensure(player)
 	if not playerLevels[player] then
-		playerLevels[player] = {
-			Storage     = 0,
-			Security    = 0,
-			WorkerSpeed = 0,
-		}
+		local levels = {}
+		for name in pairs(GameConfig.Upgrades) do
+			levels[name] = 0
+		end
+		playerLevels[player] = levels
 	end
 end
 
@@ -37,10 +33,10 @@ function UpgradeModule.GetLevel(player, upgradeName)
 	return playerLevels[player][upgradeName] or 0
 end
 
--- Returns the cash cost to buy the next level, or nil if maxed.
+-- Returns the cash cost to buy the next level, or nil if maxed/unknown.
 function UpgradeModule.GetUpgradeCost(player, upgradeName)
 	ensure(player)
-	local def = UPGRADES[upgradeName]
+	local def = GameConfig.Upgrades[upgradeName]
 	if not def then return nil end
 	local level = playerLevels[player][upgradeName] or 0
 	if level >= def.maxLevel then return nil end
@@ -50,7 +46,7 @@ end
 -- Attempts to purchase the next level. Returns true + new level, or false + reason.
 function UpgradeModule.Purchase(player, upgradeName, cashStat)
 	ensure(player)
-	local def = UPGRADES[upgradeName]
+	local def = GameConfig.Upgrades[upgradeName]
 	if not def then
 		return false, "Unknown upgrade"
 	end
@@ -60,36 +56,54 @@ function UpgradeModule.Purchase(player, upgradeName, cashStat)
 	end
 	local cost = UpgradeModule.GetUpgradeCost(player, upgradeName)
 	if cashStat.Value < cost then
-		return false, "Not enough cash"
+		return false, "Not enough cash ($" .. cost .. ")"
 	end
 	cashStat.Value = cashStat.Value - cost
 	playerLevels[player][upgradeName] = level + 1
 	return true, level + 1
 end
 
--- Returns max item slots based on Storage upgrade.
--- Base = 20 slots; each Storage level adds 10.
+-- ── Effect getters ────────────────────────────────────────────────────────────
+
+-- Max items the player can carry (before vehicle/gear bonuses).
 function UpgradeModule.GetMaxStorage(player)
-	ensure(player)
-	return 20 + (playerLevels[player].Storage or 0) * 10
+	return GameConfig.BASE_CARRY_SLOTS
+		+ UpgradeModule.GetLevel(player, "Storage") * GameConfig.CARRY_PER_STORAGE
 end
 
--- Returns the wanted-level detection multiplier from Security upgrade.
--- Security 0 = 1.0 (full detection), Security 5 = 0.5 (half detection rate).
-function UpgradeModule.GetSecurityMultiplier(player)
-	ensure(player)
-	local lvl = playerLevels[player].Security or 0
-	return 1.0 - (lvl * 0.1)
+-- Raid-safe vault slots at the hideout.
+function UpgradeModule.GetVaultCapacity(player)
+	return UpgradeModule.GetLevel(player, "Vault") * GameConfig.VAULT_PER_LEVEL
 end
 
--- Returns worker task interval in seconds; WorkerSpeed reduces it.
--- Base = 60 s; each level cuts it by 8 s.
-function UpgradeModule.GetWorkerInterval(player)
-	ensure(player)
-	local lvl = playerLevels[player].WorkerSpeed or 0
-	return math.max(20, 60 - lvl * 8)
+-- How many workers the player can have hired at once.
+function UpgradeModule.GetWorkerSlots(player)
+	return UpgradeModule.GetLevel(player, "WorkerRoom")
 end
 
+-- Police detection multiplier from the Disguise Station (1.0 = full detection).
+function UpgradeModule.GetDetectionMultiplier(player)
+	return UpgradeModule.GetLevel(player, "DisguiseStation") > 0 and 0.7 or 1.0
+end
+
+-- Chance multiplier that a hideout raid actually happens (cameras deter them).
+function UpgradeModule.GetRaidChanceMultiplier(player)
+	return 1.0 - UpgradeModule.GetLevel(player, "Cameras") * 0.2
+end
+
+function UpgradeModule.HasSecretTunnel(player)
+	return UpgradeModule.GetLevel(player, "SecretTunnel") > 0
+end
+
+function UpgradeModule.HasCraftingTable(player)
+	return UpgradeModule.GetLevel(player, "CraftingTable") > 0
+end
+
+function UpgradeModule.GetGarageLevel(player)
+	return UpgradeModule.GetLevel(player, "Garage")
+end
+
+-- ── Snapshots & persistence ───────────────────────────────────────────────────
 function UpgradeModule.GetAllLevels(player)
 	ensure(player)
 	local copy = {}
@@ -97,6 +111,19 @@ function UpgradeModule.GetAllLevels(player)
 		copy[k] = v
 	end
 	return copy
+end
+
+function UpgradeModule.Serialize(player)
+	return UpgradeModule.GetAllLevels(player)
+end
+
+function UpgradeModule.Load(player, data)
+	ensure(player)
+	if type(data) ~= "table" then return end
+	for name, def in pairs(GameConfig.Upgrades) do
+		local lvl = tonumber(data[name]) or 0
+		playerLevels[player][name] = math.clamp(lvl, 0, def.maxLevel)
+	end
 end
 
 return UpgradeModule
